@@ -103,8 +103,8 @@
     </view>
   </view>
 
-  <!-- 底部浮动操作栏 -->
-  <view class="bottom-bar">
+  <!-- 底部浮动操作栏 (单页模式下隐藏禁用剪贴板按钮，避免与原生底栏重叠) -->
+  <view wx:if="{{ !isSinglePage }}" class="bottom-bar">
     <view wx:if="{{ currentTab === 'shopping' }}" class="shopping-progress-bar">
       <view class="progress-info">
         <text class="progress-label">采购进度:</text>

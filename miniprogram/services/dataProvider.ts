@@ -12,22 +12,23 @@ const STORAGE_CUSTOM_DISHES_KEY = 'user_custom_dishes_cache';
  * 根据菜品名称和分类智能匹配 Emoji 图标
  */
 export function pickEmojiForDish(name: string, category?: string): string {
-  if (name.includes('土豆')) return '🥔';
-  if (name.includes('番茄') || name.includes('西红柿')) return '🍅';
-  if (name.includes('虾')) return '🦐';
-  if (name.includes('鱼')) return '🐟';
-  if (name.includes('鸡') || name.includes('鸭')) return '🍗';
-  if (name.includes('牛') || name.includes('羊') || name.includes('排骨') || name.includes('肉')) return '🥩';
-  if (name.includes('蛋')) return '🍳';
-  if (name.includes('豆腐')) return '🧊';
-  if (name.includes('蘑菇') || name.includes('菌') || name.includes('菇')) return '🍄';
-  if (name.includes('茄子')) return '🍆';
-  if (name.includes('玉米')) return '🌽';
-  if (name.includes('面') || name.includes('粉')) return '🍜';
-  if (name.includes('饭')) return '🍚';
-  if (name.includes('饺') || name.includes('抄手')) return '🥟';
-  if (name.includes('汤')) return '🍲';
-  if (name.includes('菜') || name.includes('笋') || name.includes('瓜')) return '🥬';
+  const safeName = String(name || '');
+  if (category === 'soup' || safeName.includes('汤')) return '🍲';
+  if (safeName.includes('土豆')) return '🥔';
+  if (safeName.includes('番茄') || safeName.includes('西红柿')) return '🍅';
+  if (safeName.includes('虾')) return '🦐';
+  if (safeName.includes('鱼')) return '🐟';
+  if (safeName.includes('鸡') || safeName.includes('鸭')) return '🍗';
+  if (safeName.includes('牛') || safeName.includes('羊') || safeName.includes('排骨') || safeName.includes('肉')) return '🥩';
+  if (safeName.includes('蛋')) return '🍳';
+  if (safeName.includes('豆腐')) return '🧊';
+  if (safeName.includes('蘑菇') || safeName.includes('菌') || safeName.includes('菇')) return '🍄';
+  if (safeName.includes('茄子')) return '🍆';
+  if (safeName.includes('玉米')) return '🌽';
+  if (safeName.includes('面') || safeName.includes('粉')) return '🍜';
+  if (safeName.includes('饭')) return '🍚';
+  if (safeName.includes('饺') || safeName.includes('抄手')) return '🥟';
+  if (safeName.includes('菜') || safeName.includes('笋') || safeName.includes('瓜')) return '🥬';
 
   switch (category) {
     case 'main_meat': return '🥩';

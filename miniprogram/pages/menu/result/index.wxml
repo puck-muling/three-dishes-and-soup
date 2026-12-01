@@ -61,8 +61,8 @@
     </block>
   </view>
 
-  <!-- 底部固定操作栏 -->
-  <view class="bottom-bar">
+  <!-- 底部固定操作栏 (单页模式下隐藏禁用导航按钮，避免与原生底栏重叠) -->
+  <view wx:if="{{ !isSinglePage }}" class="bottom-bar">
     <button class="btn-reroll" bindtap="handleReroll">
       🔄 重新搭配 (保留锁定)
     </button>

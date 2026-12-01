@@ -1,5 +1,5 @@
-<!-- 顶部精美生活美学品牌导航栏 -->
-<view class="custom-nav-bar" style="padding-top: {{ statusBarHeight }}px;">
+<!-- 顶部精美生活美学品牌导航栏 (朋友圈单页模式自带原生顶栏，自动避让) -->
+<view wx:if="{{ !isSinglePage }}" class="custom-nav-bar" style="padding-top: {{ statusBarHeight }}px;">
   <view class="custom-nav-inner" style="height: {{ navBarHeight }}px;">
     <view class="nav-brand-group">
       <view class="brand-capsule">

@@ -4,6 +4,7 @@ import { preferenceService } from '../../../services/preferenceService.js';
 import { historyService } from '../../../services/historyService.js';
 import { shoppingListService } from '../../../services/shoppingListService.js';
 import { imageService } from '../../../services/imageService.js';
+import { clearPageCopyUrl, enablePageShareMenu, isSinglePageMode, pickSafeShareImageFromList } from '../../../services/shareService.js';
 import { TableMenu, MenuSlot } from '../../../types/menu.js';
 import { Dish } from '../../../types/dish.js';
 
@@ -24,19 +25,58 @@ Page({
     currentSlotIndex: 0,
     candidateDishes: [] as Dish[],
     customInputName: '',
+    isSinglePage: false,
   },
 
-  onLoad() {
-    this.loadCurrentMenu();
+  onLoad(options?: any) {
+    this.setData({ isSinglePage: isSinglePageMode() });
+    enablePageShareMenu({
+      copyUrlHandler: () => this.buildCopyUrlPayload()
+    });
+    this.loadCurrentMenu(options);
   },
 
-  loadCurrentMenu() {
+  onShow() {
+    this.setData({ isSinglePage: isSinglePageMode() });
+    enablePageShareMenu({
+      copyUrlHandler: () => this.buildCopyUrlPayload()
+    });
+  },
+
+  onHide() {
+    clearPageCopyUrl();
+  },
+
+  onUnload() {
+    clearPageCopyUrl();
+  },
+
+  buildCopyUrlPayload() {
+    const { menu, modeTitle } = this.data;
+    const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
+    return {
+      query: compactData ? `data=${compactData}` : '',
+      title: modeTitle || '今日家常菜单',
+    };
+  },
+
+  loadCurrentMenu(options?: any) {
     const app = getApp();
-    let menu = app.globalData.currentMenu as TableMenu;
+    let menu: TableMenu | null = null;
+    if (options && options.data) {
+      const allDishes = dataProvider.getAllDishes();
+      menu = shoppingListService.deserializeSharedMenu(options.data, allDishes);
+      if (menu && app?.globalData) {
+        app.globalData.currentMenu = menu;
+      }
+    }
     if (!menu) {
-      try {
-        menu = wx.getStorageSync('active_table_menu');
-      } catch (e) {}
+      menu = app.globalData.currentMenu as TableMenu;
+      if (!menu) {
+        try {
+          menu = wx.getStorageSync('active_table_menu');
+        } catch (e) {}
+      }
     }
 
     if (!menu || !menu.slots || menu.slots.length === 0) {
@@ -72,12 +112,28 @@ Page({
   // 微信原生卡片分享配置 (直接分享给做饭大厨)
   onShareAppMessage() {
     const { menu } = this.data;
-    const dayLabel = menu.targetDateText || '明天';
-    const compactData = shoppingListService.serializeMenuForShare(menu);
+    const dayLabel = menu?.targetDateText || '明天';
+    const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
+    const imageUrl = pickSafeShareImageFromList((menu?.slots || []).map(s => s?.dish?.thumbUrl));
 
     return {
       title: `👨‍🍳 大厨好！这是【${dayLabel}】的做饭菜单与买菜清单`,
-      path: `/pages/cook/view/index?data=${compactData}`,
+      path: compactData ? `/pages/cook/view/index?data=${compactData}` : '/pages/cook/view/index',
+      imageUrl,
+    };
+  },
+
+  onShareTimeline() {
+    const { menu } = this.data;
+    const dayLabel = menu?.targetDateText || '明天';
+    const dishNames = (menu?.slots || []).filter(s => s && s.dish).map(s => s.dish.name).slice(0, 4).join(' + ');
+    const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
+    const imageUrl = pickSafeShareImageFromList((menu?.slots || []).map(s => s?.dish?.thumbUrl));
+
+    return {
+      title: dishNames ? `🍽️ 【${dayLabel}】家常菜单：${dishNames}` : `🍽️ 四季三餐【${dayLabel}】家常菜单`,
+      query: compactData ? `data=${compactData}` : '',
+      imageUrl,
     };
   },
 

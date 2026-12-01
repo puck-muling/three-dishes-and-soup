@@ -2,6 +2,7 @@ import { historyService } from '../../services/historyService.js';
 import { dataProvider } from '../../services/dataProvider.js';
 import { imageService } from '../../services/imageService.js';
 import { familyService } from '../../services/familyService.js';
+import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../services/shareService.js';
 Page({
     data: {
         records: [],
@@ -16,6 +17,7 @@ Page({
     },
     _unsubscribe: null,
     onShow() {
+        enablePageShareMenu();
         this.checkFamilyStatus();
         this.loadHistory();
         // 订阅历史变化 (SWR 后台增量拉取完成后自动重绘)
@@ -24,10 +26,12 @@ Page({
                 this.loadHistory();
             });
         }
-        // 后台静默发起云端增量同步 (0ms 离线秒开，后台异步拉取)
-        historyService.syncCloudHistory().then(() => {
-            this.loadHistory();
-        }).catch(() => { });
+        // 后台静默发起云端增量同步 (0ms 离线秒开，后台异步拉取；单页模式无登录态跳过云拉取)
+        if (!isSinglePageMode()) {
+            historyService.syncCloudHistory().then(() => {
+                this.loadHistory();
+            }).catch(() => { });
+        }
     },
     onHide() {
         if (this._unsubscribe) {
@@ -97,5 +101,19 @@ Page({
             const key = `records[${recIndex}].dishes[${dishIndex}].thumbUrl`;
             this.setData({ [key]: nextUrl });
         }
+    },
+    onShareAppMessage() {
+        return {
+            title: '📅 四季三餐·好好吃饭：记录每一顿家的味道',
+            path: '/pages/index/index',
+            imageUrl: DEFAULT_SHARE_IMAGE_URL,
+        };
+    },
+    onShareTimeline() {
+        return {
+            title: '📅 四季三餐·好好吃饭：每天配一桌不重样的家常菜',
+            query: '',
+            imageUrl: DEFAULT_SHARE_IMAGE_URL,
+        };
     }
 });

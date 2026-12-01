@@ -1,3 +1,51 @@
+import { imageService } from './imageService.js';
+import { pickEmojiForDish } from './dataProvider.js';
+
+const MAX_SHARE_ENCODED_LEN = 1800;
+
+function mapCategoryToSlotRole(category) {
+    switch (category) {
+        case 'main_meat':
+            return 'main_meat';
+        case 'secondary_meat':
+            return 'secondary_meat';
+        case 'egg':
+        case 'tofu':
+            return 'egg_or_tofu';
+        case 'vegetable':
+            return 'vegetable';
+        case 'soup':
+            return 'soup';
+        case 'staple_sauce':
+            return 'staple_sauce';
+        default:
+            return 'secondary_meat';
+    }
+}
+
+function parseSharedPayload(raw) {
+    let current = raw.trim();
+    if (current.startsWith('{')) {
+        return JSON.parse(current);
+    }
+    for (let pass = 0; pass < 2; pass++) {
+        try {
+            const decoded = decodeURIComponent(current);
+            if (decoded.trim().startsWith('{')) {
+                return JSON.parse(decoded.trim());
+            }
+            if (decoded === current) {
+                break;
+            }
+            current = decoded.trim();
+        }
+        catch {
+            break;
+        }
+    }
+    return JSON.parse(current);
+}
+
 export class ShoppingListService {
     generateShoppingList(dishes, portionScale = 1.8) {
         const ingredientMap = {};
@@ -140,18 +188,19 @@ ${shoppingText}${shoppingNotesText}
 辛苦大厨啦~`;
     }
     /**
-     * 紧凑序列化菜单，将庞大的 TableMenu 压缩为 <800 字符的 URL 安全字符串，彻底规避微信 path 长度超限
+     * 紧凑序列化菜单，将庞大的 TableMenu 压缩为受控长度的 URL 安全字符串，彻底规避微信 path/query 长度超限
      */
     serializeMenuForShare(menu) {
+        const safeMenu = menu || {};
         const payload = {
-            id: menu.id,
-            m: menu.mode,
-            d: menu.targetDateText || '明天',
-            dt: menu.date,
-            s: menu.portionScale || 1.8,
-            dishes: (menu.slots || []).map(s => {
+            id: safeMenu.id || `menu_${Date.now()}`,
+            m: safeMenu.mode || 'hearty_3_1',
+            d: safeMenu.targetDateText || '明天',
+            dt: safeMenu.date,
+            s: safeMenu.portionScale || 1.8,
+            dishes: (safeMenu.slots || []).filter(s => s && s.dish && s.dish.name).map(s => {
                 const d = s.dish;
-                if (d.id && !d.id.startsWith('custom_')) {
+                if (typeof d.id === 'string' && d.id && !d.id.startsWith('custom_') && !d.isCustom) {
                     return { id: d.id, name: d.name };
                 }
                 return {
@@ -163,39 +212,79 @@ ${shoppingText}${shoppingNotesText}
                 };
             })
         };
-        if (menu.cookNotes && menu.cookNotes.trim()) {
-            payload.cn = menu.cookNotes.trim();
+        if (safeMenu.cookNotes && safeMenu.cookNotes.trim()) {
+            payload.cn = safeMenu.cookNotes.trim();
         }
-        if (menu.shoppingNotes && menu.shoppingNotes.trim()) {
-            payload.sn = menu.shoppingNotes.trim();
+        if (safeMenu.shoppingNotes && safeMenu.shoppingNotes.trim()) {
+            payload.sn = safeMenu.shoppingNotes.trim();
         }
+        let encoded = encodeURIComponent(JSON.stringify(payload));
+        if (encoded.length <= MAX_SHARE_ENCODED_LEN) {
+            return encoded;
+        }
+        // 超长预算保护：优先保留所有菜品，渐进裁剪备注与非关键字段，防止微信截断破坏 JSON 结构
+        const trimField = (key) => {
+            while (payload[key] && encodeURIComponent(JSON.stringify(payload)).length > MAX_SHARE_ENCODED_LEN) {
+                const cur = payload[key];
+                if (cur.length <= 6) {
+                    delete payload[key];
+                    break;
+                }
+                const nextLen = Math.max(0, Math.floor(cur.length * 0.6) - 1);
+                if (nextLen > 0) {
+                    payload[key] = `${cur.slice(0, nextLen)}…`;
+                }
+                else {
+                    delete payload[key];
+                }
+            }
+        };
+        trimField('sn');
+        trimField('cn');
+        encoded = encodeURIComponent(JSON.stringify(payload));
+        if (encoded.length <= MAX_SHARE_ENCODED_LEN) {
+            return encoded;
+        }
+        delete payload.dt;
+        payload.dishes = payload.dishes.map(item => (item.id && !item.custom
+            ? { id: item.id, name: item.name }
+            : { name: item.name, cat: item.cat, custom: item.custom }));
+        encoded = encodeURIComponent(JSON.stringify(payload));
+        if (encoded.length <= MAX_SHARE_ENCODED_LEN) {
+            return encoded;
+        }
+        payload.dishes = payload.dishes.map(item => (item.id && !item.custom ? { id: item.id, name: item.name } : { name: item.name, custom: true }));
         return encodeURIComponent(JSON.stringify(payload));
     }
     /**
      * 解码并还原分享菜单，支持紧凑格式与旧版全量格式向下兼容
      */
     deserializeSharedMenu(encodedData, allDishes) {
-        if (!encodedData)
+        if (!encodedData || typeof encodedData !== 'string')
             return null;
         try {
-            const decoded = decodeURIComponent(encodedData);
-            const parsed = JSON.parse(decoded);
+            const parsed = parseSharedPayload(encodedData);
             // 紧凑格式还原
-            if (parsed.dishes && Array.isArray(parsed.dishes)) {
+            if (parsed && parsed.dishes && Array.isArray(parsed.dishes)) {
+                const validItems = parsed.dishes.filter(item => item && typeof item === 'object' && item.name);
+                if (validItems.length === 0) {
+                    return null;
+                }
                 const dishMap = new Map(allDishes.map(d => [d.id, d]));
-                const reconstructedSlots = parsed.dishes.map((item, idx) => {
+                const reconstructedSlots = validItems.map((item, idx) => {
                     let dish;
-                    if (item.id && dishMap.has(item.id)) {
+                    if (item.id && !item.custom && dishMap.has(item.id)) {
                         dish = dishMap.get(item.id);
                     }
                     else {
+                        const cat = item.cat || 'secondary_meat';
                         // 自定义菜或未知菜品保底构造
                         dish = {
                             id: item.id || `custom_${Date.now()}_${idx}`,
                             name: item.name,
-                            category: item.cat || 'secondary_meat',
-                            cookingMethod: 'stir_fry',
-                            taste: item.taste || ['家常特色'],
+                            category: cat,
+                            cookingMethod: cat === 'soup' ? 'boil_soup' : 'stir_fry',
+                            taste: Array.isArray(item.taste) && item.taste.length > 0 ? item.taste : ['家常特色'],
                             spicyLevel: 1,
                             ingredients: [
                                 { name: item.name, amount: 200, unit: 'g', isMain: true },
@@ -210,12 +299,15 @@ ${shoppingText}${shoppingNotesText}
                             estimatedCostLevel: 2,
                             recommendedForTwo: true,
                             tags: ['私房特色'],
-                            enabled: true
+                            enabled: true,
+                            thumbUrl: imageService.getDefaultImage(cat),
+                            dishEmoji: pickEmojiForDish(item.name, cat),
+                            isCustom: Boolean(item.custom)
                         };
                     }
                     return {
                         slotIndex: idx,
-                        role: dish?.category || 'secondary_meat',
+                        role: mapCategoryToSlotRole(dish?.category),
                         dish: dish,
                         isLocked: false
                     };
@@ -230,14 +322,16 @@ ${shoppingText}${shoppingNotesText}
                     slots: reconstructedSlots,
                     portionScale: parsed.s || 1.8,
                     portionLabel: (parsed.s || 1.8) >= 1.5 ? '两人午晚两餐（分量充足宽裕）' : '两人一餐适量',
-                    totalTimeMinutes: reconstructedSlots.reduce((max, s) => Math.max(max, s.dish.cookingTimeMinutes || 20), 20) + (reconstructedSlots.length - 1) * 5,
+                    totalTimeMinutes: reconstructedSlots.length > 0
+                        ? reconstructedSlots.reduce((max, s) => Math.max(max, s.dish.cookingTimeMinutes || 20), 20) + (reconstructedSlots.length - 1) * 5
+                        : 0,
                     cookNotes: parsed.cn || '',
                     shoppingNotes: parsed.sn || '',
                     createdAt: Date.now()
                 };
             }
             // 旧版全量格式直接兼容
-            if (parsed.slots && Array.isArray(parsed.slots)) {
+            if (parsed && parsed.slots && Array.isArray(parsed.slots) && parsed.slots.length > 0) {
                 return parsed;
             }
             return null;

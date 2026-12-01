@@ -1,6 +1,7 @@
 import { dataProvider } from './services/dataProvider.js';
 import { preferenceService } from './services/preferenceService.js';
 import { familyService } from './services/familyService.js';
+import { isSinglePageMode } from './services/shareService.js';
 export const APP_VERSION = '2.12';
 /**
  * 微信云开发环境 ID 配置
@@ -13,8 +14,9 @@ App({
         currentMenu: null,
         version: APP_VERSION,
     },
-    onLaunch() {
+    onLaunch(options) {
         console.log(`《四季三餐·好好吃饭》小程序 V${APP_VERSION} 启动中...`);
+        const singlePage = options?.scene === 1154 || isSinglePageMode();
         // 微信原生云开发环境合规安全初始化
         if (typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.init === 'function') {
             try {
@@ -30,9 +32,11 @@ App({
         }
         dataProvider.init();
         preferenceService.getPreferences();
-        // 静默鉴权并同步家庭身份
-        familyService.syncUserAuth().catch(err => {
-            console.warn('静默鉴权同步异常 (离线模式运行):', err);
-        });
+        // 朋友圈单页模式 (scene === 1154) 无登录态，跳过鉴权同步
+        if (!singlePage) {
+            familyService.syncUserAuth().catch(err => {
+                console.warn('静默鉴权同步异常 (离线模式运行):', err);
+            });
+        }
     }
 });

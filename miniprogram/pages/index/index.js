@@ -3,6 +3,7 @@ import { menuRecommendationEngine } from '../../services/menuRecommendation.js';
 import { preferenceService } from '../../services/preferenceService.js';
 import { historyService } from '../../services/historyService.js';
 import { imageService } from '../../services/imageService.js';
+import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../services/shareService.js';
 const SOLAR_TERMS = {
     1: '小寒·大寒 · 暖身温补',
     2: '立春·雨水 · 迎春生发',
@@ -55,9 +56,12 @@ Page({
         pinnedDishId: '',
         pinnedInspirationDish: null,
         showDishModal: false,
-        previewDish: null
+        previewDish: null,
+        isSinglePage: false
     },
     onLoad() {
+        this.setData({ isSinglePage: isSinglePageMode() });
+        enablePageShareMenu();
         this.initNavBar();
         this.initDatesAndSeason();
         this.initInspirationDishes();
@@ -83,6 +87,8 @@ Page({
         this.setData({ statusBarHeight, navBarHeight });
     },
     onShow() {
+        this.setData({ isSinglePage: isSinglePageMode() });
+        enablePageShareMenu();
         const pref = preferenceService.getPreferences();
         if (pref.defaultMode) {
             this.setData({ currentMode: pref.defaultMode });
@@ -335,5 +341,21 @@ Page({
         if (nextUrl !== current) {
             this.setData({ 'previewDish.thumbUrl': nextUrl });
         }
+    },
+    onShareAppMessage() {
+        const season = this.data.seasonName || '四季';
+        return {
+            title: `🍲 四季三餐·好好吃饭：${season}季顺时而食，每天配一桌可口家常菜`,
+            path: '/pages/index/index',
+            imageUrl: DEFAULT_SHARE_IMAGE_URL,
+        };
+    },
+    onShareTimeline() {
+        const season = this.data.seasonName || '四季';
+        return {
+            title: `🍲 四季三餐·好好吃饭：${season}季顺时而食，每天配一桌家常菜`,
+            query: '',
+            imageUrl: DEFAULT_SHARE_IMAGE_URL,
+        };
     }
 });

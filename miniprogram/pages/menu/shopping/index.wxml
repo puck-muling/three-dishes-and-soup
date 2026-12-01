@@ -125,8 +125,8 @@
     </view>
   </view>
 
-  <!-- 底部固定双操作栏 -->
-  <view class="bottom-action-bar">
+  <!-- 底部固定双操作栏 (单页模式下隐藏禁用分享/剪贴板按钮，避免与原生底栏重叠) -->
+  <view wx:if="{{ !isSinglePage }}" class="bottom-action-bar">
     <button class="btn-share-cook" open-type="share">
       📲 微信分享给大厨
     </button>

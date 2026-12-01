@@ -2,6 +2,7 @@ import { preferenceService } from '../../services/preferenceService.js';
 import { historyService } from '../../services/historyService.js';
 import { familyService, cleanInviteCode } from '../../services/familyService.js';
 import { dataProvider } from '../../services/dataProvider.js';
+import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../services/shareService.js';
 Page({
     data: {
         version: '2.12',
@@ -33,16 +34,19 @@ Page({
     isSubmittingCreate: false,
     isSubmittingJoin: false,
     onShow() {
+        enablePageShareMenu();
         const app = getApp();
         if (app?.globalData?.version) {
             this.setData({ version: app.globalData.version });
         }
         this.loadPreferences();
         this.loadFamilyState();
-        // 静默鉴权并同步最新家庭档案
-        familyService.syncUserAuth().then(() => {
-            this.loadFamilyState();
-        }).catch(() => { });
+        // 静默鉴权并同步最新家庭档案 (单页模式无登录态跳过)
+        if (!isSinglePageMode()) {
+            familyService.syncUserAuth().then(() => {
+                this.loadFamilyState();
+            }).catch(() => { });
+        }
     },
     loadPreferences() {
         const pref = preferenceService.getPreferences();
@@ -283,5 +287,19 @@ Page({
                 }
             }
         });
+    },
+    onShareAppMessage() {
+        return {
+            title: '🍲 四季三餐·好好吃饭：顺时而食，每天配一桌可口家常菜',
+            path: '/pages/index/index',
+            imageUrl: DEFAULT_SHARE_IMAGE_URL,
+        };
+    },
+    onShareTimeline() {
+        return {
+            title: '🍲 四季三餐·好好吃饭：家庭智能排餐与买菜协同助手',
+            query: '',
+            imageUrl: DEFAULT_SHARE_IMAGE_URL,
+        };
     }
 });

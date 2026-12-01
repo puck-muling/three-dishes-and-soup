@@ -1,4 +1,5 @@
 import { dataProvider } from '../../../services/dataProvider.js';
+import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../../services/shareService.js';
 Page({
     data: {
         dishName: '',
@@ -20,6 +21,12 @@ Page({
             { minutes: 60, label: '60分钟 (功夫)' }
         ],
         submitting: false
+    },
+    onLoad() {
+        enablePageShareMenu();
+    },
+    onShow() {
+        enablePageShareMenu();
     },
     handleNameInput(e) {
         const val = (e?.detail?.value || '').slice(0, 20);
@@ -90,7 +97,9 @@ Page({
             wx.hideLoading();
             wx.showToast({ title: '添加私房菜成功！', icon: 'success' });
             setTimeout(() => {
-                wx.navigateBack();
+                if (!isSinglePageMode()) {
+                    wx.navigateBack();
+                }
             }, 1000);
         }
         catch (err) {
@@ -98,5 +107,19 @@ Page({
             this.setData({ submitting: false });
             wx.showToast({ title: err?.message || '添加失败，请重试', icon: 'none' });
         }
+    },
+    onShareAppMessage() {
+        return {
+            title: '🍲 四季三餐·好好吃饭：顺时而食，每天配一桌可口家常菜',
+            path: '/pages/index/index',
+            imageUrl: DEFAULT_SHARE_IMAGE_URL,
+        };
+    },
+    onShareTimeline() {
+        return {
+            title: '🍲 四季三餐·好好吃饭：家庭每日点菜与私房菜库',
+            query: '',
+            imageUrl: DEFAULT_SHARE_IMAGE_URL,
+        };
     }
 });

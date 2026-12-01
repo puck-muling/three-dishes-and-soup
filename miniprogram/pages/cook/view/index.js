@@ -4,6 +4,7 @@ import { menuRecommendationEngine } from '../../../services/menuRecommendation.j
 import { preferenceService } from '../../../services/preferenceService.js';
 import { historyService } from '../../../services/historyService.js';
 import { imageService } from '../../../services/imageService.js';
+import { clearPageCopyUrl, enablePageShareMenu, isSinglePageMode, pickSafeShareImageFromList } from '../../../services/shareService.js';
 Page({
     data: {
         currentTab: 'shopping',
@@ -11,8 +12,13 @@ Page({
         dishes: [],
         shoppingList: [],
         checkedCount: 0,
+        isSinglePage: false,
     },
     onLoad(options) {
+        this.setData({ isSinglePage: isSinglePageMode() });
+        enablePageShareMenu({
+            copyUrlHandler: () => this.buildCopyUrlPayload()
+        });
         let menu = null;
         if (options && options.data) {
             const allDishes = dataProvider.getAllDishes();
@@ -88,6 +94,27 @@ Page({
             checkedCount
         });
     },
+    onShow() {
+        this.setData({ isSinglePage: isSinglePageMode() });
+        enablePageShareMenu({
+            copyUrlHandler: () => this.buildCopyUrlPayload()
+        });
+    },
+    onHide() {
+        clearPageCopyUrl();
+    },
+    onUnload() {
+        clearPageCopyUrl();
+    },
+    buildCopyUrlPayload() {
+        const { menu } = this.data;
+        const dayLabel = menu?.targetDateText || '明天';
+        const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
+        return {
+            query: compactData ? `data=${compactData}` : '',
+            title: `大厨做饭与买菜清单【${dayLabel}】`,
+        };
+    },
     switchTab(e) {
         const tab = e.currentTarget.dataset.tab;
         this.setData({ currentTab: tab });
@@ -134,7 +161,7 @@ Page({
         const { menu } = this.data;
         if (!menu || !menu.slots)
             return;
-        const dishes = menu.slots.map(s => s.dish);
+        const dishes = (menu.slots || []).filter(s => s && s.dish).map(s => s.dish);
         const text = shoppingListService.generateTextForCook(menu, dishes);
         wx.setClipboardData({
             data: text,
@@ -148,12 +175,26 @@ Page({
     },
     // 大厨转发给助手或再次分享
     onShareAppMessage() {
-        const { menu } = this.data;
-        const dayLabel = menu.targetDateText || '明天';
-        const compactData = shoppingListService.serializeMenuForShare(menu);
+        const { menu, dishes } = this.data;
+        const dayLabel = menu?.targetDateText || '明天';
+        const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
+        const imageUrl = pickSafeShareImageFromList((dishes || []).map(d => d?.thumbUrl));
         return {
             title: `👨‍🍳 大厨做饭与买菜清单【${dayLabel}】`,
-            path: `/pages/cook/view/index?data=${compactData}`,
+            path: compactData ? `/pages/cook/view/index?data=${compactData}` : '/pages/cook/view/index',
+            imageUrl,
+        };
+    },
+    onShareTimeline() {
+        const { menu, dishes } = this.data;
+        const dayLabel = menu?.targetDateText || '明天';
+        const dishNames = (dishes || []).filter(Boolean).map(d => d.name).slice(0, 4).join(' + ');
+        const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
+        const imageUrl = pickSafeShareImageFromList((dishes || []).map(d => d?.thumbUrl));
+        return {
+            title: dishNames ? `👨‍🍳 【${dayLabel}】大厨清单：${dishNames}` : `👨‍🍳 大厨做饭与买菜清单【${dayLabel}】`,
+            query: compactData ? `data=${compactData}` : '',
+            imageUrl,
         };
     },
     handleCookViewImageError(e) {
