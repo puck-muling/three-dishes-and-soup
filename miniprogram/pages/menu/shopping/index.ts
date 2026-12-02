@@ -26,7 +26,7 @@ Page({
     enablePageShareMenu({
       copyUrlHandler: () => this.buildCopyUrlPayload()
     });
-    const app = getApp();
+    const app = typeof getApp === 'function' ? getApp() : null;
     let menu: TableMenu | null = null;
     if (options && options.data) {
       const allDishes = dataProvider.getAllDishes();
@@ -36,7 +36,7 @@ Page({
       }
     }
     if (!menu) {
-      menu = app.globalData.currentMenu as TableMenu;
+      menu = (app?.globalData?.currentMenu || null) as TableMenu | null;
       if (!menu) {
         try {
           menu = wx.getStorageSync('active_table_menu');
@@ -44,7 +44,7 @@ Page({
       }
     }
 
-    if (!menu || !menu.slots || menu.slots.length === 0) {
+    if (!menu || !Array.isArray(menu.slots) || menu.slots.length === 0) {
       const preferences = preferenceService.getPreferences();
       const history = historyService.getHistory();
       const allDishes = dataProvider.getAllDishes();
@@ -57,7 +57,9 @@ Page({
         portionScale: 1.8,
         targetDateDay: 'tomorrow'
       });
-      app.globalData.currentMenu = menu;
+      if (app?.globalData) {
+        app.globalData.currentMenu = menu;
+      }
       try {
         wx.setStorageSync('active_table_menu', menu);
       } catch (e) {}
@@ -84,14 +86,15 @@ Page({
   },
 
   handleCookNotesInput(e: any) {
-    const text = e.detail.value;
+    const text = typeof e?.detail?.value === 'string' ? e.detail.value : '';
     this.setData({ cookNotes: text });
-    this.saveNotesToMenu();
+    this.saveNotesToMenu({ cookNotes: text });
   },
 
   appendCookNote(e: any) {
-    const text = e.currentTarget.dataset.text as string;
-    let current = this.data.cookNotes.trim();
+    const text = e?.currentTarget?.dataset?.text as string;
+    if (!text) return;
+    let current = (this.data.cookNotes || '').trim();
     if (current.includes(text)) {
       wx.showToast({ title: '已添加过该叮嘱', icon: 'none' });
       return;
@@ -102,19 +105,20 @@ Page({
       current = text;
     }
     this.setData({ cookNotes: current });
-    this.saveNotesToMenu();
+    this.saveNotesToMenu({ cookNotes: current });
     wx.showToast({ title: `已添加：${text}`, icon: 'none' });
   },
 
   handleShoppingNotesInput(e: any) {
-    const text = e.detail.value;
+    const text = typeof e?.detail?.value === 'string' ? e.detail.value : '';
     this.setData({ shoppingNotes: text });
-    this.saveNotesToMenu();
+    this.saveNotesToMenu({ shoppingNotes: text });
   },
 
   appendShoppingNote(e: any) {
-    const text = e.currentTarget.dataset.text as string;
-    let current = this.data.shoppingNotes.trim();
+    const text = e?.currentTarget?.dataset?.text as string;
+    if (!text) return;
+    let current = (this.data.shoppingNotes || '').trim();
     if (current.includes(text)) {
       wx.showToast({ title: '已添加过该交代', icon: 'none' });
       return;
@@ -125,7 +129,7 @@ Page({
       current = text;
     }
     this.setData({ shoppingNotes: current });
-    this.saveNotesToMenu();
+    this.saveNotesToMenu({ shoppingNotes: current });
     wx.showToast({ title: `已添加：${text}`, icon: 'none' });
   },
 
@@ -142,9 +146,13 @@ Page({
     } catch (err) {}
   },
 
-  saveNotesToMenu() {
-    const { menu, cookNotes, shoppingNotes } = this.data;
-    if (!menu || !menu.slots || menu.slots.length === 0) return;
+  saveNotesToMenu(overrides?: { cookNotes?: string; shoppingNotes?: string }): TableMenu {
+    const { menu } = this.data;
+    if (!menu || !Array.isArray(menu.slots) || menu.slots.length === 0) {
+      return menu;
+    }
+    const cookNotes = overrides?.cookNotes !== undefined ? overrides.cookNotes : (this.data.cookNotes ?? '');
+    const shoppingNotes = overrides?.shoppingNotes !== undefined ? overrides.shoppingNotes : (this.data.shoppingNotes ?? '');
     const updatedMenu: TableMenu = {
       ...menu,
       cookNotes,
@@ -152,11 +160,36 @@ Page({
     };
     this.setData({ menu: updatedMenu });
 
-    const app = getApp();
-    app.globalData.currentMenu = updatedMenu;
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app?.globalData) {
+      app.globalData.currentMenu = updatedMenu;
+    }
     try {
       wx.setStorageSync('active_table_menu', updatedMenu);
     } catch (e) {}
+
+    return updatedMenu;
+  },
+
+  buildShareContext() {
+    const menu = this.saveNotesToMenu();
+    const slotDishes = Array.isArray(menu?.slots)
+      ? menu.slots.filter(s => s && s.dish).map(s => s.dish)
+      : [];
+    const dataDishes = Array.isArray(this.data.dishes) ? this.data.dishes.filter(Boolean) : [];
+    const dishes = (dataDishes.length > 0 ? dataDishes : slotDishes) as Dish[];
+    const dayLabel = menu?.targetDateText || menu?.date || '明天';
+    const hasSerializableSlots = Array.isArray(menu?.slots) && menu.slots.some(s => s && s.dish && s.dish.name);
+    const compactData = hasSerializableSlots ? shoppingListService.serializeMenuForShare(menu) : '';
+    const imageUrl = pickSafeShareImageFromList(dishes.map(d => d?.thumbUrl));
+
+    return {
+      menu,
+      dishes,
+      dayLabel,
+      compactData,
+      imageUrl,
+    };
   },
 
   onShow() {
@@ -175,10 +208,7 @@ Page({
   },
 
   buildCopyUrlPayload() {
-    this.saveNotesToMenu();
-    const { menu } = this.data;
-    const dayLabel = menu?.targetDateText || '明天';
-    const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
+    const { dayLabel, compactData } = this.buildShareContext();
     return {
       query: compactData ? `data=${compactData}` : '',
       title: `做饭看板与买菜清单【${dayLabel}】`,
@@ -186,11 +216,7 @@ Page({
   },
 
   onShareAppMessage() {
-    this.saveNotesToMenu();
-    const { menu, dishes } = this.data;
-    const dayLabel = menu?.targetDateText || '明天';
-    const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
-    const imageUrl = pickSafeShareImageFromList((dishes || []).map(d => d?.thumbUrl));
+    const { dayLabel, compactData, imageUrl } = this.buildShareContext();
 
     return {
       title: `👨‍🍳 大厨好！这是【${dayLabel}】的做饭与买菜清单`,
@@ -200,12 +226,9 @@ Page({
   },
 
   onShareTimeline() {
-    this.saveNotesToMenu();
-    const { menu, dishes } = this.data;
-    const dayLabel = menu?.targetDateText || '明天';
-    const dishNames = (dishes || []).filter(Boolean).map(d => d.name).slice(0, 4).join(' + ');
-    const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
-    const imageUrl = pickSafeShareImageFromList((dishes || []).map(d => d?.thumbUrl));
+    const { dishes, dayLabel, compactData } = this.buildShareContext();
+    const dishNames = dishes.filter(d => d && d.name).map(d => d.name).slice(0, 4).join(' + ');
+    const imageUrl = pickSafeShareImageFromList(dishes.map(d => d?.thumbUrl), true);
 
     return {
       title: dishNames ? `🛒 【${dayLabel}】买菜与做饭清单：${dishNames}` : `🛒 四季三餐【${dayLabel}】买菜清单`,
@@ -215,9 +238,9 @@ Page({
   },
 
   handleCopyTextForCook() {
-    this.saveNotesToMenu();
-    const { menu, dishes } = this.data;
-    if (!menu || dishes.length === 0) return;
+    const { menu, dishes } = this.buildShareContext();
+    const hasSlots = Array.isArray(menu?.slots) && menu.slots.length > 0;
+    if (!menu || (!hasSlots && !menu.targetDateText && !menu.date) || dishes.length === 0) return;
 
     const copyText = shoppingListService.generateTextForCook(menu, dishes);
 

@@ -19,14 +19,14 @@ Page({
         enablePageShareMenu({
             copyUrlHandler: () => this.buildCopyUrlPayload()
         });
+        const app = typeof getApp === 'function' ? getApp() : null;
         let menu = null;
         if (options && options.data) {
             const allDishes = dataProvider.getAllDishes();
             menu = shoppingListService.deserializeSharedMenu(options.data, allDishes);
         }
         if (!menu) {
-            const app = getApp();
-            menu = app.globalData.currentMenu;
+            menu = (app?.globalData?.currentMenu || null);
             if (!menu) {
                 try {
                     menu = wx.getStorageSync('active_table_menu');
@@ -34,7 +34,7 @@ Page({
                 catch (e) { }
             }
         }
-        if (!menu || !menu.slots || menu.slots.length === 0) {
+        if (!menu || !Array.isArray(menu.slots) || menu.slots.length === 0) {
             const preferences = preferenceService.getPreferences();
             const history = historyService.getHistory();
             const allDishes = dataProvider.getAllDishes();
@@ -47,8 +47,9 @@ Page({
                 portionScale: 1.8,
                 targetDateDay: 'tomorrow'
             });
-            const app = getApp();
-            app.globalData.currentMenu = menu;
+            if (app?.globalData) {
+                app.globalData.currentMenu = menu;
+            }
             try {
                 wx.setStorageSync('active_table_menu', menu);
             }
@@ -190,7 +191,7 @@ Page({
         const dayLabel = menu?.targetDateText || '明天';
         const dishNames = (dishes || []).filter(Boolean).map(d => d.name).slice(0, 4).join(' + ');
         const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
-        const imageUrl = pickSafeShareImageFromList((dishes || []).map(d => d?.thumbUrl));
+        const imageUrl = pickSafeShareImageFromList((dishes || []).map(d => d?.thumbUrl), true);
         return {
             title: dishNames ? `👨‍🍳 【${dayLabel}】大厨清单：${dishNames}` : `👨‍🍳 大厨做饭与买菜清单【${dayLabel}】`,
             query: compactData ? `data=${compactData}` : '',

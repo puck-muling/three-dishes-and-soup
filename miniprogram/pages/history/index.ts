@@ -2,7 +2,7 @@ import { historyService } from '../../services/historyService.js';
 import { dataProvider } from '../../services/dataProvider.js';
 import { imageService } from '../../services/imageService.js';
 import { familyService } from '../../services/familyService.js';
-import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../services/shareService.js';
+import { enablePageShareMenu, getDefaultShareImageUrl, isSinglePageMode } from '../../services/shareService.js';
 
 Page({
   data: {
@@ -118,7 +118,7 @@ Page({
     return {
       title: '📅 四季三餐·好好吃饭：记录每一顿家的味道',
       path: '/pages/index/index',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(),
     };
   },
 
@@ -126,7 +126,7 @@ Page({
     return {
       title: '📅 四季三餐·好好吃饭：每天配一桌不重样的家常菜',
       query: '',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(true),
     };
   }
 });

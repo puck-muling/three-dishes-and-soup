@@ -1,5 +1,5 @@
 import { dataProvider } from '../../../services/dataProvider.js';
-import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../../services/shareService.js';
+import { enablePageShareMenu, getDefaultShareImageUrl, isSinglePageMode } from '../../../services/shareService.js';
 import { DishCategory } from '../../../types/dish.js';
 
 Page({
@@ -14,6 +14,7 @@ Page({
       { key: 'staple_sauce', label: '主食 (面饭炒饭)', icon: '🍚' }
     ],
     selectedTastes: ['家常'] as string[],
+    selectedTasteMap: { '家常': true } as Record<string, boolean>,
     tasteOptions: ['家常', '清淡', '咸鲜', '微辣', '酸甜', '浓郁'],
     selectedTime: 25,
     timeOptions: [
@@ -22,14 +23,17 @@ Page({
       { minutes: 40, label: '40分钟 (慢火)' },
       { minutes: 60, label: '60分钟 (功夫)' }
     ],
-    submitting: false
+    submitting: false,
+    isSinglePage: false
   },
 
   onLoad() {
+    this.setData({ isSinglePage: isSinglePageMode() });
     enablePageShareMenu();
   },
 
   onShow() {
+    this.setData({ isSinglePage: isSinglePageMode() });
     enablePageShareMenu();
   },
 
@@ -62,7 +66,9 @@ Page({
         return;
       }
     }
-    this.setData({ selectedTastes: list });
+    const selectedTasteMap: Record<string, boolean> = {};
+    list.forEach(t => { selectedTasteMap[t] = true; });
+    this.setData({ selectedTastes: list, selectedTasteMap });
   },
 
   selectTime(e: any) {
@@ -125,7 +131,7 @@ Page({
     return {
       title: '🍲 四季三餐·好好吃饭：顺时而食，每天配一桌可口家常菜',
       path: '/pages/index/index',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(),
     };
   },
 
@@ -133,7 +139,7 @@ Page({
     return {
       title: '🍲 四季三餐·好好吃饭：家庭每日点菜与私房菜库',
       query: '',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(true),
     };
   }
 });

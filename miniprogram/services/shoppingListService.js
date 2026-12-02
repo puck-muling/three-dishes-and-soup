@@ -1,8 +1,6 @@
 import { imageService } from './imageService.js';
 import { pickEmojiForDish } from './dataProvider.js';
-
 const MAX_SHARE_ENCODED_LEN = 1800;
-
 function mapCategoryToSlotRole(category) {
     switch (category) {
         case 'main_meat':
@@ -22,7 +20,6 @@ function mapCategoryToSlotRole(category) {
             return 'secondary_meat';
     }
 }
-
 function parseSharedPayload(raw) {
     let current = raw.trim();
     if (current.startsWith('{')) {
@@ -45,7 +42,6 @@ function parseSharedPayload(raw) {
     }
     return JSON.parse(current);
 }
-
 export class ShoppingListService {
     generateShoppingList(dishes, portionScale = 1.8) {
         const ingredientMap = {};
@@ -156,11 +152,13 @@ export class ShoppingListService {
      * 生成给做饭大厨的微信复制文本模板 (带做饭叮嘱与买菜特别交代)
      */
     generateTextForCook(menu, dishes) {
-        const dayLabel = menu.targetDateText || menu.date;
-        const dishListText = dishes
+        const safeMenu = (menu || {});
+        const safeDishes = Array.isArray(dishes) ? dishes.filter(Boolean) : [];
+        const dayLabel = safeMenu.targetDateText || safeMenu.date || '明天';
+        const dishListText = safeDishes
             .map((d, idx) => `${idx + 1}. ${d.name} (${d.taste?.slice(0, 2).join('·') || '家常'})`)
             .join('\n');
-        const shoppingList = this.generateShoppingList(dishes, menu.portionScale || 1.8);
+        const shoppingList = this.generateShoppingList(safeDishes, safeMenu.portionScale || 1.8);
         const isPantry = (name) => ['葱', '姜', '蒜', '油', '酱', '醋', '料酒', '花椒', '干辣椒'].some(k => name.includes(k));
         const mainItems = shoppingList.filter(i => !isPantry(i.name));
         const pantryItems = shoppingList.filter(i => isPantry(i.name));
@@ -168,12 +166,12 @@ export class ShoppingListService {
             .map(i => `• ${i.name}: ${i.displayAmount}`)
             .join('\n');
         let cookNotesText = '';
-        if (menu.cookNotes && menu.cookNotes.trim()) {
-            cookNotesText = `\n📝 给大厨的做饭叮嘱：${menu.cookNotes.trim()}`;
+        if (safeMenu.cookNotes && safeMenu.cookNotes.trim()) {
+            cookNotesText = `\n📝 给大厨的做饭叮嘱：${safeMenu.cookNotes.trim()}`;
         }
         let shoppingNotesText = '';
-        if (menu.shoppingNotes && menu.shoppingNotes.trim()) {
-            shoppingNotesText = `\n📝 给大厨的买菜特别交代：${menu.shoppingNotes.trim()}`;
+        if (safeMenu.shoppingNotes && safeMenu.shoppingNotes.trim()) {
+            shoppingNotesText = `\n📝 给大厨的买菜特别交代：${safeMenu.shoppingNotes.trim()}`;
         }
         return `大厨好！这是【${dayLabel}】做饭菜单（两人吃午晚两顿，菜量充足）：
 
@@ -246,14 +244,14 @@ ${shoppingText}${shoppingNotesText}
             return encoded;
         }
         delete payload.dt;
-        payload.dishes = payload.dishes.map(item => (item.id && !item.custom
+        payload.dishes = payload.dishes.map(item => item.id && !item.custom
             ? { id: item.id, name: item.name }
-            : { name: item.name, cat: item.cat, custom: item.custom }));
+            : { name: item.name, cat: item.cat, custom: item.custom });
         encoded = encodeURIComponent(JSON.stringify(payload));
         if (encoded.length <= MAX_SHARE_ENCODED_LEN) {
             return encoded;
         }
-        payload.dishes = payload.dishes.map(item => (item.id && !item.custom ? { id: item.id, name: item.name } : { name: item.name, custom: true }));
+        payload.dishes = payload.dishes.map(item => item.id && !item.custom ? { id: item.id, name: item.name } : { name: item.name, custom: true });
         return encodeURIComponent(JSON.stringify(payload));
     }
     /**
@@ -266,7 +264,7 @@ ${shoppingText}${shoppingNotesText}
             const parsed = parseSharedPayload(encodedData);
             // 紧凑格式还原
             if (parsed && parsed.dishes && Array.isArray(parsed.dishes)) {
-                const validItems = parsed.dishes.filter(item => item && typeof item === 'object' && item.name);
+                const validItems = parsed.dishes.filter((item) => item && typeof item === 'object' && item.name);
                 if (validItems.length === 0) {
                     return null;
                 }
@@ -277,7 +275,7 @@ ${shoppingText}${shoppingNotesText}
                         dish = dishMap.get(item.id);
                     }
                     else {
-                        const cat = item.cat || 'secondary_meat';
+                        const cat = (item.cat || 'secondary_meat');
                         // 自定义菜或未知菜品保底构造
                         dish = {
                             id: item.id || `custom_${Date.now()}_${idx}`,

@@ -2,14 +2,14 @@ import { preferenceService } from '../../services/preferenceService.js';
 import { historyService } from '../../services/historyService.js';
 import { familyService, cleanInviteCode } from '../../services/familyService.js';
 import { dataProvider } from '../../services/dataProvider.js';
-import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../services/shareService.js';
+import { enablePageShareMenu, getDefaultShareImageUrl, isSinglePageMode } from '../../services/shareService.js';
 import { UserPreferences } from '../../types/user.js';
 import { MealMode } from '../../types/menu.js';
 import { FamilySpace, UserProfile } from '../../types/family.js';
 
 Page({
   data: {
-    version: '2.12',
+    version: '2.13',
     preferences: {} as UserPreferences,
     dislikedMap: {} as Record<string, boolean>,
     spicyLevels: [
@@ -313,7 +313,7 @@ Page({
     return {
       title: '🍲 四季三餐·好好吃饭：顺时而食，每天配一桌可口家常菜',
       path: '/pages/index/index',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(),
     };
   },
 
@@ -321,7 +321,7 @@ Page({
     return {
       title: '🍲 四季三餐·好好吃饭：家庭智能排餐与买菜协同助手',
       query: '',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(true),
     };
   }
 });

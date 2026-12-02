@@ -9,7 +9,7 @@
         bindinput="handleSearchInput"
       />
     </view>
-    <view class="btn-add-custom-trigger" bindtap="navigateToCustomAdd">
+    <view wx:if="{{ !isSinglePage }}" class="btn-add-custom-trigger" bindtap="navigateToCustomAdd">
       <text class="add-icon">＋</text>
       <text class="add-text">私房菜</text>
     </view>

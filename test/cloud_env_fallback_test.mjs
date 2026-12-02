@@ -160,22 +160,22 @@ assert.equal(registeredMinePage.formatErrorTip({ errMsg: 'Environment not found 
 assert.equal(registeredMinePage.formatErrorTip('cloud.callFunction:fail timeout'), '服务连接异常，请重试');
 console.log('✅ 验证项 4.4: formatErrorTip 针对对象、字符串、null 等所有类型防崩溃鲁棒性验证通过！');
 
-// 6. 场景 D: 验证全项目版本号 100% 强一致性 (全部锁定 V2.12)
-console.log('\n【场景 D】验证全项目版本号一致性审计 (锁定 V2.12)');
+// 6. 场景 D: 验证全项目版本号 100% 强一致性 (全部锁定 V2.13)
+console.log('\n【场景 D】验证全项目版本号一致性审计 (锁定 V2.13)');
 const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf-8'));
 const appJson = JSON.parse(fs.readFileSync(path.resolve('miniprogram/app.json'), 'utf-8'));
 const projectConfig = JSON.parse(fs.readFileSync(path.resolve('project.config.json'), 'utf-8'));
 const publishGuide = fs.readFileSync(path.resolve('docs/wechat-publish-guide.md'), 'utf-8');
 
-assert.equal(pkg.version, '2.12', 'package.json 版本号必须为 2.12');
-assert.equal(appJson.version, '2.12', 'miniprogram/app.json 版本号必须为 2.12');
-assert.equal(projectConfig.version, '2.12', 'project.config.json version 必须为 2.12');
-assert(projectConfig.projectname.includes('2.12'), 'project.config.json projectname 必须包含 2.12');
-assert(appSource.includes("APP_VERSION = '2.12'"), 'app.ts APP_VERSION 必须为 2.12');
+assert.equal(pkg.version, '2.13', 'package.json 版本号必须为 2.13');
+assert.equal(appJson.version, '2.13', 'miniprogram/app.json 版本号必须为 2.13');
+assert.equal(projectConfig.version, '2.13', 'project.config.json version 必须为 2.13');
+assert(projectConfig.projectname.includes('2.13'), 'project.config.json projectname 必须包含 2.13');
+assert(appSource.includes("APP_VERSION = '2.13'"), 'app.ts APP_VERSION 必须为 2.13');
 assert(!publishGuide.includes('V2.05'), 'wechat-publish-guide.md 严禁残留 V2.05');
 assert(!publishGuide.includes('V2.10'), 'wechat-publish-guide.md 严禁残留 V2.10');
-assert(publishGuide.includes('2.12'), 'wechat-publish-guide.md 必须包含 2.12');
-console.log('✅ 验证项 5: package.json / app.json / project.config.json / app.ts / wechat-publish-guide.md 版本号 2.12 强一致性校验通过！');
+assert(publishGuide.includes('2.13'), 'wechat-publish-guide.md 必须包含 2.13');
+console.log('✅ 验证项 5: package.json / app.json / project.config.json / app.ts / wechat-publish-guide.md 版本号 2.13 强一致性校验通过！');
 
 console.log('\n===============================================================');
 console.log('🎉 专项验证全部 100% 成功通过！截图报错已彻底根治且系统具备极强鲁棒性！');

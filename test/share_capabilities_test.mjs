@@ -22,6 +22,7 @@ let cloudCallHistory = [];
 let mockScene = 1001;
 let throwOnShowShareMenu = false;
 let failMenusOnce = false;
+let clipboardCalls = [];
 
 global.wx = {
   getStorageSync: (key) => storage.get(key) || null,
@@ -33,7 +34,10 @@ global.wx = {
   showToast: () => {},
   showModal: ({ success }) => success && success({ confirm: true }),
   vibrateShort: () => {},
-  setClipboardData: ({ success }) => success && success({ errMsg: 'setClipboardData:ok' }),
+  setClipboardData: ({ data, success }) => {
+    clipboardCalls.push(data);
+    if (success) success({ errMsg: 'setClipboardData:ok' });
+  },
   navigateTo: () => {},
   navigateBack: () => {},
   getEnterOptionsSync: () => ({ scene: mockScene }),
@@ -67,7 +71,7 @@ global.wx = {
 const appInstance = {
   globalData: {
     currentMenu: null,
-    version: '2.12'
+    version: '2.13'
   }
 };
 global.getApp = () => appInstance;
@@ -135,7 +139,12 @@ const {
   pickSafeShareImageFromList,
   isSinglePageMode,
   clearPageCopyUrl,
-  DEFAULT_SHARE_IMAGE_URL
+  resolveShareImageUrl,
+  getDefaultShareImageUrl,
+  DEFAULT_SHARE_IMAGE_URL,
+  DEFAULT_TIMELINE_IMAGE_URL,
+  DEVTOOLS_SHARE_BRAND_HTTPS_URL,
+  DEVTOOLS_MINIPROGRAM_ASSET_BASE
 } = await import('../miniprogram/services/shareService.js');
 const { shoppingListService } = await import('../miniprogram/services/shoppingListService.js');
 const { dataProvider } = await import('../miniprogram/services/dataProvider.js');
@@ -176,11 +185,29 @@ assert.equal(pickSafeShareImage('/assets/dishes/dish_001.jpg'), '/assets/dishes/
 assert.equal(pickSafeShareImage('data:image/svg+xml;charset=utf-8,xxx'), DEFAULT_SHARE_IMAGE_URL);
 assert.equal(pickSafeShareImage('https://cdn.jsdelivr.net/foo.webp'), DEFAULT_SHARE_IMAGE_URL);
 assert.equal(pickSafeShareImage(undefined), DEFAULT_SHARE_IMAGE_URL);
+assert.equal(pickSafeShareImage(undefined, true), DEFAULT_TIMELINE_IMAGE_URL);
 assert.equal(
   pickSafeShareImageFromList(['https://cdn.jsdelivr.net/foo.webp', 'data:image/svg+xml,bar', '/assets/dishes/dish_027.jpg']),
   '/assets/dishes/dish_027.jpg',
   '前序菜品降级 CDN/SVG 时，应顺延挑选同桌其余有效本地菜品图作为分享封面'
 );
+const prevGetSystemInfoSync = globalThis.wx?.getSystemInfoSync;
+try {
+  globalThis.wx.getSystemInfoSync = () => ({ platform: 'devtools' });
+  assert.equal(getDefaultShareImageUrl(), DEVTOOLS_SHARE_BRAND_HTTPS_URL, 'DevTools 模拟器朋友分享应映射到可加载的品牌 HTTPS 图标');
+  assert.equal(getDefaultShareImageUrl(true), DEVTOOLS_SHARE_BRAND_HTTPS_URL, 'DevTools 模拟器朋友圈分享应映射到可加载的品牌 HTTPS 图标');
+  assert.equal(resolveShareImageUrl(DEFAULT_SHARE_IMAGE_URL), DEVTOOLS_SHARE_BRAND_HTTPS_URL);
+  assert.equal(resolveShareImageUrl(DEFAULT_TIMELINE_IMAGE_URL), DEVTOOLS_SHARE_BRAND_HTTPS_URL);
+  assert.equal(
+    pickSafeShareImage('/assets/dishes/dish_027.jpg'),
+    `${DEVTOOLS_MINIPROGRAM_ASSET_BASE}/assets/dishes/dish_027.jpg`,
+    'DevTools 模拟器下本地菜品图应映射到 HTTPS 基址避免 __pageframe__ 404'
+  );
+} finally {
+  globalThis.wx.getSystemInfoSync = prevGetSystemInfoSync;
+}
+assert.equal(pickSafeShareImage('/assets/dishes/dish_027.jpg'), '/assets/dishes/dish_027.jpg', '真机平台应恢复使用本地零延迟包内资源路径');
+assert.equal(getDefaultShareImageUrl(), DEFAULT_SHARE_IMAGE_URL, '真机平台应使用本地 5:4 品牌封面图');
 clearPageCopyUrl();
 console.log('✅ 阶段 2: shareService 场景门禁、低版本降级、单页模式隔离与分享封面过滤验证通过');
 
@@ -281,7 +308,7 @@ assert(!mineMsg.title.includes('263765') && !mineMsg.path.includes('263765'), 'p
 assert(!mineMsg.title.includes('皮妞妞') && !mineMsg.path.includes('皮妞妞'), 'pages/mine 转发给朋友不得泄露家庭名称');
 assert.equal(mineMsg.imageUrl, DEFAULT_SHARE_IMAGE_URL, 'pages/mine 必须固定静态封面，防止微信自动截屏泄露屏幕上的邀请口令');
 assert(!mineTimeline.title.includes('263765') && !mineTimeline.query.includes('263765'), 'pages/mine 分享朋友圈不得泄露家庭邀请口令');
-assert.equal(mineTimeline.imageUrl, DEFAULT_SHARE_IMAGE_URL, 'pages/mine 朋友圈分享必须使用安全静态封面');
+assert.equal(mineTimeline.imageUrl, DEFAULT_TIMELINE_IMAGE_URL, 'pages/mine 朋友圈分享必须使用安全静态 1:1 品牌封面');
 console.log('✅ 阶段 5: pages/mine 家庭口令防截屏与防路径泄露检验通过');
 
 // 6. 鸡蛋/豆制品 SlotRole 修复、自定义菜水合、双层编码、超长备注预算裁剪与空菜单兜底测试
@@ -345,6 +372,23 @@ assert.equal(restoredMixed.slots[1].role, 'egg_or_tofu', '蛋品/豆腐分享还
 assert.equal(restoredMixed.slots[3].dish.thumbUrl, '/assets/dishes/default_soup.jpg', '自定义汤品应保留汤类默认高清封面');
 assert.equal(restoredMixed.slots[3].dish.dishEmoji, '🍲', '自定义汤品应匹配汤类 Emoji');
 assert.equal(restoredMixed.slots[3].dish.isCustom, true, '自定义菜应保留 isCustom 标记');
+
+// 验证非 custom_ 前缀 ID 的自定义菜（如云端自选私房菜）分享序列化仍走 custom 分支
+const cloudCustomDish = { ...customSoup, id: 'cloud_fam_dish_888', name: '云端私房番茄牛腩汤', isCustom: true };
+const cloudCustomMenu = {
+  ...mixedMenu,
+  id: 'menu_cloud_custom',
+  slots: [
+    { slotIndex: 0, role: 'main_meat', dish: mainDish, isLocked: false },
+    { slotIndex: 1, role: 'soup', dish: cloudCustomDish, isLocked: false }
+  ]
+};
+const restoredCloudCustom = shoppingListService.deserializeSharedMenu(
+  shoppingListService.serializeMenuForShare(cloudCustomMenu),
+  allDishes
+);
+assert.equal(restoredCloudCustom.slots[1].dish.isCustom, true, '非 custom_ 前缀但 isCustom=true 的私房菜分享后必须保留 isCustom 标记');
+assert.equal(restoredCloudCustom.slots[1].dish.dishEmoji, '🍲', '非 custom_ 前缀私房汤品应复用 pickEmojiForDish 匹配汤类 Emoji');
 
 // 验证打开 result 页后对 egg 槽位点击「换一个」能真正换出新菜
 const resultFromShare = instantiatePage('pages/menu/result/index');
@@ -419,7 +463,7 @@ for (const menuPagePath of ['pages/menu/result/index', 'pages/menu/shopping/inde
   const mMsg = mp.onShareAppMessage({ from: 'menu' });
   const mTl = mp.onShareTimeline();
   assert(mMsg.path.startsWith('/pages/cook/view/index'), `${menuPagePath} 空菜单转发应回退安全路径`);
-  assert.equal(mTl.imageUrl, DEFAULT_SHARE_IMAGE_URL, `${menuPagePath} SVG 降级封面不得直接作为分享封面`);
+  assert.equal(mTl.imageUrl, DEFAULT_TIMELINE_IMAGE_URL, `${menuPagePath} SVG 降级封面不得直接作为分享封面`);
   assert.equal(mMsg.imageUrl, DEFAULT_SHARE_IMAGE_URL, `${menuPagePath} SVG 降级封面不得作为朋友转发封面`);
 }
 console.log('✅ 阶段 6: SlotRole 修复、自定义菜水合、双层编码、超长裁剪与局部降级封面校验通过');
@@ -477,7 +521,7 @@ assert.equal(resultViewer.data.isSinglePage, false, '从单页模式进入小程
 indexViewer.onShow();
 assert.equal(indexViewer.data.isSinglePage, false, '首页进入普通模式后必须恢复自定义导航栏');
 
-// 验证单页模式下 mine/history/dishes 不触发云鉴权/云拉取
+// 验证单页模式下 mine/history/dishes 不触发云鉴权/云拉取，且 dishes/custom-add 具备单页模式避让
 mockScene = 1154;
 cloudCallHistory = [];
 const mineSingle = instantiatePage('pages/mine/index');
@@ -486,19 +530,158 @@ const historySingle = instantiatePage('pages/history/index');
 historySingle.onShow();
 const dishesSingle = instantiatePage('pages/dishes/index');
 dishesSingle.onShow();
+const customAddSingle = instantiatePage('pages/dishes/custom-add/index');
+customAddSingle.onLoad();
+customAddSingle.onShow();
+assert.equal(dishesSingle.data.isSinglePage, true, '单页模式打开菜库页必须设置 isSinglePage=true');
+assert.equal(customAddSingle.data.isSinglePage, true, '单页模式打开私房菜录入页必须设置 isSinglePage=true');
 assert.equal(cloudCallHistory.length, 0, '单页模式下 mine/history/dishes 不得发起云鉴权或云数据同步');
+
+mockScene = 1155;
+dishesSingle.onShow();
+customAddSingle.onShow();
+assert.equal(dishesSingle.data.isSinglePage, false, '退出单页模式后菜库页 isSinglePage 必须恢复为 false');
+assert.equal(customAddSingle.data.isSinglePage, false, '退出单页模式后私房菜录入页 isSinglePage 必须恢复为 false');
 
 // 验证 WXML 避让条件存在
 for (const wxmlRel of [
   'miniprogram/pages/index/index.wxml',
   'miniprogram/pages/menu/result/index.wxml',
   'miniprogram/pages/menu/shopping/index.wxml',
-  'miniprogram/pages/cook/view/index.wxml'
+  'miniprogram/pages/cook/view/index.wxml',
+  'miniprogram/pages/dishes/index.wxml',
+  'miniprogram/pages/dishes/custom-add/index.wxml'
 ]) {
   const wxml = fs.readFileSync(path.resolve(wxmlRel), 'utf-8');
   assert(wxml.includes('!isSinglePage'), `${wxmlRel} 必须包含 !isSinglePage 避让控制`);
 }
 console.log('✅ 阶段 7: 朋友圈单页模式 UI 避让、状态恢复与免登录态隔离全部通过');
+
+// 8. shopping 页 saveNotesToMenu 返回值与分享上下文组装（不依赖 setData 同步回写 this.data）
+mockScene = 1001;
+const emptyShoppingPage = instantiatePage('pages/menu/shopping/index');
+emptyShoppingPage.setData({ menu: {}, dishes: [], cookNotes: '少盐', shoppingNotes: '嫩叶' });
+const emptySaved = emptyShoppingPage.saveNotesToMenu();
+assert.deepEqual(emptySaved, {}, '无有效槽位时 saveNotesToMenu 应原样返回 this.data.menu');
+
+clipboardCalls = [];
+emptyShoppingPage.handleCopyTextForCook();
+assert.equal(clipboardCalls.length, 0, '空菜单调用 handleCopyTextForCook 不得写入剪贴板');
+
+emptyShoppingPage.setData({ menu: {}, dishes: [{ name: '测试菜', thumbUrl: DEFAULT_SHARE_IMAGE_URL }] });
+emptyShoppingPage.handleCopyTextForCook();
+assert.equal(clipboardCalls.length, 0, '无有效槽位且无日期信息时 handleCopyTextForCook 不得输出未定义文本');
+
+const asyncSetDataShoppingPage = instantiatePage('pages/menu/shopping/index');
+const initialMenuSnapshot = JSON.parse(JSON.stringify(sampleMenu));
+initialMenuSnapshot.cookNotes = '旧做饭叮嘱';
+initialMenuSnapshot.shoppingNotes = '旧买菜交代';
+asyncSetDataShoppingPage.setData({
+  menu: initialMenuSnapshot,
+  dishes: initialMenuSnapshot.slots.map(s => s.dish),
+  cookNotes: '最新叮嘱：不要放香菜',
+  shoppingNotes: '最新交代：五花肉买精一点'
+});
+
+// 模拟 setData 延迟异步，调用后不立即同步回写 this.data.menu
+let deferredSetDataPayloads = [];
+asyncSetDataShoppingPage.setData = (payload) => {
+  deferredSetDataPayloads.push(payload);
+};
+
+const returnedMenu = asyncSetDataShoppingPage.saveNotesToMenu();
+assert.equal(returnedMenu.cookNotes, '最新叮嘱：不要放香菜', 'saveNotesToMenu 应直接返回带最新 cookNotes 的 TableMenu');
+assert.equal(returnedMenu.shoppingNotes, '最新交代：五花肉买精一点', 'saveNotesToMenu 应直接返回带最新 shoppingNotes 的 TableMenu');
+assert.equal(asyncSetDataShoppingPage.data.menu.cookNotes, '旧做饭叮嘱', '确认测试中 setData 未同步修改 this.data.menu');
+assert(deferredSetDataPayloads.length === 1, 'saveNotesToMenu 仍应调用 setData 调度视图更新');
+
+const copyPayloadAsync = asyncSetDataShoppingPage.buildCopyUrlPayload();
+const restoredFromCopyAsync = shoppingListService.deserializeSharedMenu(copyPayloadAsync.query.slice('data='.length), allDishes);
+assert.equal(restoredFromCopyAsync.cookNotes, '最新叮嘱：不要放香菜', 'buildCopyUrlPayload 必须使用 saveNotesToMenu 返回值中的最新 cookNotes');
+assert.equal(restoredFromCopyAsync.shoppingNotes, '最新交代：五花肉买精一点', 'buildCopyUrlPayload 必须使用 saveNotesToMenu 返回值中的最新 shoppingNotes');
+
+const msgAsync = asyncSetDataShoppingPage.onShareAppMessage();
+const msgDataAsync = msgAsync.path.split('data=')[1];
+const restoredFromMsgAsync = shoppingListService.deserializeSharedMenu(msgDataAsync, allDishes);
+assert.equal(restoredFromMsgAsync.cookNotes, '最新叮嘱：不要放香菜', 'onShareAppMessage 必须使用 saveNotesToMenu 返回值中的最新 cookNotes');
+assert.equal(restoredFromMsgAsync.shoppingNotes, '最新交代：五花肉买精一点', 'onShareAppMessage 必须使用 saveNotesToMenu 返回值中的最新 shoppingNotes');
+
+const tlAsync = asyncSetDataShoppingPage.onShareTimeline();
+const restoredFromTlAsync = shoppingListService.deserializeSharedMenu(tlAsync.query.slice('data='.length), allDishes);
+assert.equal(restoredFromTlAsync.cookNotes, '最新叮嘱：不要放香菜', 'onShareTimeline 必须使用 saveNotesToMenu 返回值中的最新 cookNotes');
+assert.equal(restoredFromTlAsync.shoppingNotes, '最新交代：五花肉买精一点', 'onShareTimeline 必须使用 saveNotesToMenu 返回值中的最新 shoppingNotes');
+
+clipboardCalls = [];
+asyncSetDataShoppingPage.handleCopyTextForCook();
+assert.equal(clipboardCalls.length, 1, 'handleCopyTextForCook 应成功写入剪贴板');
+assert(clipboardCalls[0].includes('最新叮嘱：不要放香菜'), 'handleCopyTextForCook 必须使用 saveNotesToMenu 返回值中的最新 cookNotes');
+assert(clipboardCalls[0].includes('最新交代：五花肉买精一点'), 'handleCopyTextForCook 必须使用 saveNotesToMenu 返回值中的最新 shoppingNotes');
+
+// 8B. 异步 setData 下输入/快捷备注交互也必须将最新值写入全局菜单与本地存储，且缺失 event 字段不崩溃
+asyncSetDataShoppingPage.handleCookNotesInput({ detail: { value: '输入实时叮嘱：微辣即可' } });
+assert.equal(appInstance.globalData.currentMenu.cookNotes, '输入实时叮嘱：微辣即可', '异步 setData 下 handleCookNotesInput 必须写入最新 cookNotes');
+asyncSetDataShoppingPage.handleShoppingNotesInput({ detail: { value: '输入实时交代：买嫩豆腐' } });
+assert.equal(appInstance.globalData.currentMenu.shoppingNotes, '输入实时交代：买嫩豆腐', '异步 setData 下 handleShoppingNotesInput 必须写入最新 shoppingNotes');
+assert.doesNotThrow(() => asyncSetDataShoppingPage.handleCookNotesInput({}));
+assert.doesNotThrow(() => asyncSetDataShoppingPage.appendCookNote({}));
+
+// 8C. dishes 为空数组时自动回退从 menu.slots 提取菜品，且缺失日期时不得出现【undefined】
+const fallbackDishesPage = instantiatePage('pages/menu/shopping/index');
+const noDateMenu = {
+  id: 'menu_no_date',
+  mode: 'hearty_3_1',
+  slots: sampleMenu.slots,
+  portionScale: 1.8
+};
+fallbackDishesPage.setData({ menu: noDateMenu, dishes: [], cookNotes: '', shoppingNotes: '' });
+const noDateMsg = fallbackDishesPage.onShareAppMessage();
+assert.notEqual(noDateMsg.imageUrl, DEFAULT_SHARE_IMAGE_URL, 'dishes 为空但 menu.slots 有菜品时分享封面应从 slots 菜品提取');
+const noDateTl = fallbackDishesPage.onShareTimeline();
+assert(noDateTl.title.includes(sampleMenu.slots[0].dish.name), 'dishes 为空时朋友圈标题应回退从 menu.slots 提取菜名');
+clipboardCalls = [];
+fallbackDishesPage.handleCopyTextForCook();
+assert.equal(clipboardCalls.length, 1, 'dishes 为空但 menu.slots 有效时仍应可复制大厨文本');
+assert(!clipboardCalls[0].includes('undefined'), '缺省 targetDateText 与 date 时复制文本不得出现 undefined');
+assert(clipboardCalls[0].includes('【明天】'), '缺省日期时应安全回退【明天】');
+
+// 8D. 异常 slots 类型不崩溃，onLoad 在无 globalData 时不崩溃
+const badSlotsPage = instantiatePage('pages/menu/shopping/index');
+badSlotsPage.setData({ menu: { slots: 'invalid' }, dishes: [] });
+assert.deepEqual(badSlotsPage.saveNotesToMenu(), { slots: 'invalid' }, '非数组 slots 时 saveNotesToMenu 应安全返回原 menu');
+assert.doesNotThrow(() => badSlotsPage.onShareAppMessage());
+
+const prevGetApp = global.getApp;
+global.getApp = () => ({});
+const isolatedShoppingPage = instantiatePage('pages/menu/shopping/index');
+assert.doesNotThrow(() => isolatedShoppingPage.onLoad(), 'getApp() 缺失 globalData 时 shopping.onLoad 不得崩溃');
+const isolatedResultPage = instantiatePage('pages/menu/result/index');
+assert.doesNotThrow(() => isolatedResultPage.onLoad(), 'getApp() 缺失 globalData 时 result.onLoad 不得崩溃');
+const isolatedCookPage = instantiatePage('pages/cook/view/index');
+assert.doesNotThrow(() => isolatedCookPage.onLoad(), 'getApp() 缺失 globalData 时 cook/view.onLoad 不得崩溃');
+global.getApp = prevGetApp;
+
+console.log('✅ 阶段 8: shopping 页 saveNotesToMenu 返回值与统一分享上下文（异步 setData 与边界兜底）验证通过');
+
+// 9. WXML Mustache 绑定安全性与 custom-add 口味高亮映射检查
+for (const pagePath of allPages) {
+  const wxml = fs.readFileSync(path.resolve('miniprogram', `${pagePath}.wxml`), 'utf-8');
+  const bindings = wxml.match(/\{\{[\s\S]*?\}\}/g) || [];
+  for (const expr of bindings) {
+    assert(
+      !/\.[a-zA-Z_$][a-zA-Z0-9_$]*\s*\(/.test(expr),
+      `${pagePath}.wxml 严禁在 WXML Mustache 中调用 JS 原型方法（微信运行时不支持）: ${expr}`
+    );
+  }
+}
+const customAddWxml = fs.readFileSync(path.resolve('miniprogram/pages/dishes/custom-add/index.wxml'), 'utf-8');
+assert(customAddWxml.includes('selectedTasteMap[item]'), 'custom-add/index.wxml 必须使用 selectedTasteMap[item] 渲染选中状态');
+const customAddPage = instantiatePage('pages/dishes/custom-add/index');
+assert.equal(customAddPage.data.selectedTasteMap['家常'], true, 'custom-add 初始应同步点亮默认口味映射');
+customAddPage.toggleTaste({ currentTarget: { dataset: { taste: '微辣' } } });
+assert.equal(customAddPage.data.selectedTasteMap['微辣'], true, 'toggleTaste 选中微辣后 selectedTasteMap 必须同步为 true');
+customAddPage.toggleTaste({ currentTarget: { dataset: { taste: '家常' } } });
+assert.equal(Boolean(customAddPage.data.selectedTasteMap['家常']), false, 'toggleTaste 取消家常后 selectedTasteMap 必须同步取消');
+console.log('✅ 阶段 9: 全量 WXML 表达式兼容性与 custom-add 口味映射联动验证通过');
 
 console.log('\n===============================================================');
 console.log('🎉 全部 8 大页面分享/朋友圈/复制链接与单页模式回归测试 100% 通过！');

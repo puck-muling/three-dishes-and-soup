@@ -1,4 +1,4 @@
-import type { Dish, DishCategory, RecipeIngredient } from '../types/dish.js';
+import type { Dish, DishCategory } from '../types/dish.js';
 import type { TableMenu, SlotRole } from '../types/menu.js';
 import { imageService } from './imageService.js';
 import { pickEmojiForDish } from './dataProvider.js';
@@ -174,12 +174,14 @@ export class ShoppingListService {
    * 生成给做饭大厨的微信复制文本模板 (带做饭叮嘱与买菜特别交代)
    */
   public generateTextForCook(menu: TableMenu, dishes: Dish[]): string {
-    const dayLabel = menu.targetDateText || menu.date;
-    const dishListText = dishes
+    const safeMenu = (menu || {}) as TableMenu;
+    const safeDishes = Array.isArray(dishes) ? dishes.filter(Boolean) : [];
+    const dayLabel = safeMenu.targetDateText || safeMenu.date || '明天';
+    const dishListText = safeDishes
       .map((d, idx) => `${idx + 1}. ${d.name} (${d.taste?.slice(0, 2).join('·') || '家常'})`)
       .join('\n');
 
-    const shoppingList = this.generateShoppingList(dishes, menu.portionScale || 1.8);
+    const shoppingList = this.generateShoppingList(safeDishes, safeMenu.portionScale || 1.8);
     const isPantry = (name: string) => ['葱', '姜', '蒜', '油', '酱', '醋', '料酒', '花椒', '干辣椒'].some(k => name.includes(k));
     const mainItems = shoppingList.filter(i => !isPantry(i.name));
     const pantryItems = shoppingList.filter(i => isPantry(i.name));
@@ -189,13 +191,13 @@ export class ShoppingListService {
       .join('\n');
 
     let cookNotesText = '';
-    if (menu.cookNotes && menu.cookNotes.trim()) {
-      cookNotesText = `\n📝 给大厨的做饭叮嘱：${menu.cookNotes.trim()}`;
+    if (safeMenu.cookNotes && safeMenu.cookNotes.trim()) {
+      cookNotesText = `\n📝 给大厨的做饭叮嘱：${safeMenu.cookNotes.trim()}`;
     }
 
     let shoppingNotesText = '';
-    if (menu.shoppingNotes && menu.shoppingNotes.trim()) {
-      shoppingNotesText = `\n📝 给大厨的买菜特别交代：${menu.shoppingNotes.trim()}`;
+    if (safeMenu.shoppingNotes && safeMenu.shoppingNotes.trim()) {
+      shoppingNotesText = `\n📝 给大厨的买菜特别交代：${safeMenu.shoppingNotes.trim()}`;
     }
 
     return `大厨好！这是【${dayLabel}】做饭菜单（两人吃午晚两顿，菜量充足）：
@@ -257,8 +259,11 @@ ${shoppingText}${shoppingNotesText}
           break;
         }
         const nextLen = Math.max(0, Math.floor(cur.length * 0.6) - 1);
-        payload[key] = nextLen > 0 ? `${cur.slice(0, nextLen)}…` : undefined;
-        if (!payload[key]) delete payload[key];
+        if (nextLen > 0) {
+          payload[key] = `${cur.slice(0, nextLen)}…`;
+        } else {
+          delete payload[key];
+        }
       }
     };
     trimField('sn');

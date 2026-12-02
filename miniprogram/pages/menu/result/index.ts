@@ -61,7 +61,7 @@ Page({
   },
 
   loadCurrentMenu(options?: any) {
-    const app = getApp();
+    const app = typeof getApp === 'function' ? getApp() : null;
     let menu: TableMenu | null = null;
     if (options && options.data) {
       const allDishes = dataProvider.getAllDishes();
@@ -71,7 +71,7 @@ Page({
       }
     }
     if (!menu) {
-      menu = app.globalData.currentMenu as TableMenu;
+      menu = (app?.globalData?.currentMenu || null) as TableMenu | null;
       if (!menu) {
         try {
           menu = wx.getStorageSync('active_table_menu');
@@ -79,7 +79,7 @@ Page({
       }
     }
 
-    if (!menu || !menu.slots || menu.slots.length === 0) {
+    if (!menu || !Array.isArray(menu.slots) || menu.slots.length === 0) {
       const preferences = preferenceService.getPreferences();
       const history = historyService.getHistory();
       const allDishes = dataProvider.getAllDishes();
@@ -92,7 +92,9 @@ Page({
         portionScale: 1.8,
         targetDateDay: 'tomorrow'
       });
-      app.globalData.currentMenu = menu;
+      if (app?.globalData) {
+        app.globalData.currentMenu = menu;
+      }
     }
 
     const modeTitles: Record<string, string> = {
@@ -128,7 +130,7 @@ Page({
     const dayLabel = menu?.targetDateText || '明天';
     const dishNames = (menu?.slots || []).filter(s => s && s.dish).map(s => s.dish.name).slice(0, 4).join(' + ');
     const compactData = menu?.slots?.length ? shoppingListService.serializeMenuForShare(menu) : '';
-    const imageUrl = pickSafeShareImageFromList((menu?.slots || []).map(s => s?.dish?.thumbUrl));
+    const imageUrl = pickSafeShareImageFromList((menu?.slots || []).map(s => s?.dish?.thumbUrl), true);
 
     return {
       title: dishNames ? `🍽️ 【${dayLabel}】家常菜单：${dishNames}` : `🍽️ 四季三餐【${dayLabel}】家常菜单`,
@@ -311,8 +313,10 @@ Page({
 
   updateMenuState(newMenu: TableMenu) {
     this.setData({ menu: newMenu });
-    const app = getApp();
-    app.globalData.currentMenu = newMenu;
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app?.globalData) {
+      app.globalData.currentMenu = newMenu;
+    }
     try {
       wx.setStorageSync('active_table_menu', newMenu);
     } catch (e) {}

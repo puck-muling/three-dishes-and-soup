@@ -2,7 +2,7 @@ import { dataProvider } from '../../services/dataProvider.js';
 import { preferenceService } from '../../services/preferenceService.js';
 import { imageService } from '../../services/imageService.js';
 import { familyService } from '../../services/familyService.js';
-import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../services/shareService.js';
+import { enablePageShareMenu, getDefaultShareImageUrl, isSinglePageMode } from '../../services/shareService.js';
 import { Dish } from '../../types/dish.js';
 
 Page({
@@ -20,9 +20,11 @@ Page({
     searchKeyword: '',
     allDishes: [] as any[],
     filteredDishes: [] as any[],
+    isSinglePage: false,
   },
 
   onShow() {
+    this.setData({ isSinglePage: isSinglePageMode() });
     enablePageShareMenu();
     this.loadDishes();
     if (!isSinglePageMode()) {
@@ -146,7 +148,7 @@ Page({
     return {
       title: '📖 四季三餐精选菜库：125道家常美味，每天不重样',
       path: '/pages/dishes/index',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(),
     };
   },
 
@@ -154,7 +156,7 @@ Page({
     return {
       title: '📖 四季三餐精选菜库：百道时令家常菜灵感图谱',
       query: '',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(true),
     };
   }
 });

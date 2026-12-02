@@ -26,7 +26,7 @@ global.wx = {
 const appInstance = {
   globalData: {
     currentMenu: null,
-    version: '2.12'
+    version: '2.13'
   }
 };
 global.getApp = () => appInstance;

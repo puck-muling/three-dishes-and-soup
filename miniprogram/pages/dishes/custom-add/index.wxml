@@ -47,7 +47,7 @@
       <view class="taste-chips-grid">
         <block wx:for="{{ tasteOptions }}" wx:key="*this">
           <view 
-            class="taste-chip {{ selectedTastes.includes(item) ? 'taste-active' : '' }}" 
+            class="taste-chip {{ selectedTasteMap[item] ? 'taste-active' : '' }}"
             bindtap="toggleTaste" 
             data-taste="{{ item }}"
           >
@@ -74,8 +74,8 @@
     </view>
   </view>
 
-  <!-- 底部提交按钮 -->
-  <view class="bottom-submit-bar">
+  <!-- 底部提交按钮 (单页模式下隐藏，避免与原生底栏重叠) -->
+  <view wx:if="{{ !isSinglePage }}" class="bottom-submit-bar">
     <button 
       class="btn-submit-dish btn-primary" 
       disabled="{{ submitting || !dishName }}" 

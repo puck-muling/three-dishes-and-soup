@@ -3,7 +3,7 @@ import { menuRecommendationEngine } from '../../services/menuRecommendation.js';
 import { preferenceService } from '../../services/preferenceService.js';
 import { historyService } from '../../services/historyService.js';
 import { imageService } from '../../services/imageService.js';
-import { DEFAULT_SHARE_IMAGE_URL, enablePageShareMenu, isSinglePageMode } from '../../services/shareService.js';
+import { enablePageShareMenu, getDefaultShareImageUrl, isSinglePageMode } from '../../services/shareService.js';
 import { MealMode, MenuSlot } from '../../types/menu.js';
 import { Dish } from '../../types/dish.js';
 
@@ -386,7 +386,7 @@ Page({
     return {
       title: `🍲 四季三餐·好好吃饭：${season}季顺时而食，每天配一桌可口家常菜`,
       path: '/pages/index/index',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(),
     };
   },
 
@@ -395,7 +395,7 @@ Page({
     return {
       title: `🍲 四季三餐·好好吃饭：${season}季顺时而食，每天配一桌家常菜`,
       query: '',
-      imageUrl: DEFAULT_SHARE_IMAGE_URL,
+      imageUrl: getDefaultShareImageUrl(true),
     };
   }
 });

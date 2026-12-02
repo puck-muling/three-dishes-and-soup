@@ -3,7 +3,7 @@ import { preferenceService } from './services/preferenceService.js';
 import { familyService } from './services/familyService.js';
 import { isSinglePageMode } from './services/shareService.js';
 
-export const APP_VERSION = '2.12';
+export const APP_VERSION = '2.13';
 
 /**
  * 微信云开发环境 ID 配置
